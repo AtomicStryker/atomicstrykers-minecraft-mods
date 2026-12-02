@@ -29,6 +29,8 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.storage.ServerLevelData;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.common.capabilities.RegisterCapabilitiesEvent;
+import net.minecraftforge.event.AttachCapabilitiesEvent;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.entity.EntityEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
@@ -37,6 +39,7 @@ import net.minecraftforge.event.level.LevelEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.DistExecutor;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -71,11 +74,25 @@ public class RuinsMod {
         generatorMap = new ConcurrentHashMap<>();
         MinecraftForge.EVENT_BUS.register(this);
         MinecraftForge.EVENT_BUS.register(new CommandParseTemplate());
+        FMLJavaModLoadingContext.get().getModEventBus().addListener(this::registerCapabilities);
         LOGGER.info("Ruins instance built, events registered");
     }
 
     public static RuinsMod getInstance() {
         return instance;
+    }
+
+    private void registerCapabilities(RegisterCapabilitiesEvent event) {
+        event.register(RuinsChunkData.class);
+    }
+
+    @SubscribeEvent
+    public void attachChunkData(AttachCapabilitiesEvent<LevelChunk> event) {
+        if (event.getObject().getLevel() instanceof ServerLevel) {
+            RuinsChunkData data = new RuinsChunkData();
+            event.addCapability(RuinsChunkData.ID, data);
+            event.addListener(data::invalidate);
+        }
     }
 
     private static File getWorldSaveDir(Level iWorld) {
@@ -118,8 +135,8 @@ public class RuinsMod {
          * new concept of triggering Ruins generation: a player moving from one chunk to another shoots a "beam" several
          * chunks infront of them. at a certain minimum distance, this starts analyzing the chunk hit and its
          * surrounding chunks to try and spawn ruins in them. for performance, there can only be one such
-         * beam executing at a time, it will never trigger worldgen, and we mark processed chunks by setting a block
-         * in the bottom most/bedrock layer to some specific block
+         * beam executing at a time, it will never trigger worldgen, and we mark processed chunks in the chunk's
+         * saved data
          */
         if (instance != null
                 && event.getEntity() instanceof Player
@@ -196,14 +213,17 @@ public class RuinsMod {
             }
         }
 
-        BlockPos ruinsMarkerBlockPos = new BlockPos(chunkPos.getMinBlockX(), world.getMinBuildHeight(), chunkPos.getMinBlockZ());
-        BlockState blockState = world.getBlockState(ruinsMarkerBlockPos);
-        if (blockState.is(Blocks.BARRIER)) {
+        LevelChunk chunk = world.getChunkSource().getChunkNow(chunkPos.x, chunkPos.z);
+        RuinsChunkData chunkData = chunk == null ? null : chunk.getCapability(RuinsChunkData.CAPABILITY).orElse(null);
+        if (chunkData == null || chunkData.isInspected()) {
             return;
         }
-        // no neighbour or shape updates: the marker is on the chunk's corner, so its neighbours are in the next chunks,
-        // and updating them would load (or generate) those. Nothing around a bottom-layer barrier needs updating.
-        world.setBlock(ruinsMarkerBlockPos, Blocks.BARRIER.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+        chunkData.setInspected();
+        chunk.setUnsaved(true);
+
+        if (restoreOldMarkerBlock(world, chunkPos)) {
+            return;
+        }
 
         LOGGER.trace("Ruins generation for chunk {}", chunkPos);
         if (world.dimension().location().getPath().equals("the_nether")) {
@@ -213,6 +233,18 @@ public class RuinsMod {
         {
             worldHandle.generator.generateNormal(world, world.random, chunkPos.getMinBlockX(), chunkPos.getMinBlockZ());
         }
+    }
+
+    private boolean restoreOldMarkerBlock(ServerLevel world, ChunkPos chunkPos) {
+        BlockPos markerPos = new BlockPos(chunkPos.getMinBlockX(), world.getMinBuildHeight(), chunkPos.getMinBlockZ());
+        if (!world.getBlockState(markerPos).is(Blocks.BARRIER)) {
+            return false;
+        }
+        boolean bedrockFloor = world.getBlockState(markerPos.east()).is(Blocks.BEDROCK) || world.getBlockState(markerPos.south()).is(Blocks.BEDROCK);
+        BlockState floor = bedrockFloor ? Blocks.BEDROCK.defaultBlockState() : Blocks.AIR.defaultBlockState();
+        world.setBlock(markerPos, floor, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+        LOGGER.trace("Ruins replaced old chunk marker barrier at {} with {}", markerPos, floor);
+        return true;
     }
 
     @SubscribeEvent
