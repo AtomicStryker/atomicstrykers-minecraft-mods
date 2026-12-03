@@ -1,6 +1,7 @@
 package atomicstryker.ruins.common;
 
 
+import com.mojang.serialization.Codec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
@@ -25,12 +26,15 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.loading.FMLPaths;
+import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.entity.EntityEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.event.level.block.BreakBlockEvent;
+import net.neoforged.neoforge.registries.DeferredRegister;
+import net.neoforged.neoforge.registries.NeoForgeRegistries;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -43,6 +47,7 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 
 @Mod(RuinsMod.MOD_ID)
 public class RuinsMod {
@@ -64,12 +69,23 @@ public class RuinsMod {
         generatorMap = new ConcurrentHashMap<>();
         NeoForge.EVENT_BUS.register(this);
         NeoForge.EVENT_BUS.register(new CommandParseTemplate());
+        MOD_ATTACHMENT_TYPES.register(modEventBus);
         LOGGER.info("Ruins instance built, events registered");
     }
 
     public static RuinsMod getInstance() {
         return instance;
     }
+
+    public static final DeferredRegister<AttachmentType<?>> MOD_ATTACHMENT_TYPES =
+            DeferredRegister.create(NeoForgeRegistries.ATTACHMENT_TYPES, RuinsMod.MOD_ID);
+
+    public static final Supplier<AttachmentType<Boolean>> ATTACHMENT_CHUNK_INSPECTED = MOD_ATTACHMENT_TYPES.register(
+            "chunk_data",
+            () -> AttachmentType.builder(() -> false)
+                    .serialize(Codec.BOOL.fieldOf("inspected")) // Converts Codec<Integer> to MapCodec<Integer>
+                    .build()
+    );
 
     private static File getWorldSaveDir(Level iWorld) {
 
@@ -117,8 +133,8 @@ public class RuinsMod {
          * new concept of triggering Ruins generation: a player moving from one chunk to another shoots a "beam" several
          * chunks infront of them. at a certain minimum distance, this starts analyzing the chunk hit and its
          * surrounding chunks to try and spawn ruins in them. for performance, there can only be one such
-         * beam executing at a time, it will never trigger worldgen, and we mark processed chunks by setting a block
-         * in the bottom most/bedrock layer to some specific block
+         * beam executing at a time, it will never trigger worldgen, and we mark processed chunks in the chunk's
+         * saved data
          */
         if (instance != null
                 && event.getEntity() instanceof Player
@@ -197,14 +213,18 @@ public class RuinsMod {
             }
         }
 
-        BlockPos ruinsMarkerBlockPos = new BlockPos(chunkPos.getMinBlockX(), world.getMinY(), chunkPos.getMinBlockZ());
-        BlockState blockState = world.getBlockState(ruinsMarkerBlockPos);
-        if (blockState.is(Blocks.BARRIER)) {
+        LevelChunk chunk = world.getChunkSource().getChunkNow(chunkPos.x(), chunkPos.z());
+
+        Boolean inspected = chunk == null ? null : chunk.getData(ATTACHMENT_CHUNK_INSPECTED);
+        if (inspected == null || inspected) {
             return;
         }
-        // no neighbour or shape updates: the marker is on the chunk's corner, so its neighbours are in the next chunks,
-        // and updating them would load (or generate) those. Nothing around a bottom-layer barrier needs updating.
-        world.setBlock(ruinsMarkerBlockPos, Blocks.BARRIER.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+        chunk.setData(ATTACHMENT_CHUNK_INSPECTED, true);
+        chunk.markUnsaved();
+
+        if (restoreOldMarkerBlock(world, chunkPos)) {
+            return;
+        }
 
         LOGGER.trace("Ruins generation for chunk {}", chunkPos);
         if (world.dimension().identifier().getPath().equals("the_nether")) {
@@ -214,6 +234,18 @@ public class RuinsMod {
         {
             worldHandle.generator.generateNormal(world, world.getRandom(), chunkPos.getMinBlockX(), chunkPos.getMinBlockZ());
         }
+    }
+
+    private boolean restoreOldMarkerBlock(ServerLevel world, ChunkPos chunkPos) {
+        BlockPos markerPos = new BlockPos(chunkPos.getMinBlockX(), world.getChunkSource().getGenerator().getMinY(), chunkPos.getMinBlockZ());
+        if (!world.getBlockState(markerPos).is(Blocks.BARRIER)) {
+            return false;
+        }
+        boolean bedrockFloor = world.getBlockState(markerPos.east()).is(Blocks.BEDROCK) || world.getBlockState(markerPos.south()).is(Blocks.BEDROCK);
+        BlockState floor = bedrockFloor ? Blocks.BEDROCK.defaultBlockState() : Blocks.AIR.defaultBlockState();
+        world.setBlock(markerPos, floor, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+        LOGGER.trace("Ruins replaced old chunk marker barrier at {} with {}", markerPos, floor);
+        return true;
     }
 
     @SubscribeEvent
