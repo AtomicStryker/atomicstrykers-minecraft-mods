@@ -651,3 +651,7 @@ a: setAccessible now true
 1.20.1.6
 + merge PR https://github.com/AtomicStryker/atomicstrykers-minecraft-mods/pull/583 by Flankrat and Claude
 + fix template rotation breaking pistons, and maybe other blocks
+
+1.20.1.7
++ merge PR https://github.com/AtomicStryker/atomicstrykers-minecraft-mods/pull/585 by Flankrat and Claude
++ keep the chunk-inspected marker in chunk data instead of a barrier in the bedrock floor (#585)
