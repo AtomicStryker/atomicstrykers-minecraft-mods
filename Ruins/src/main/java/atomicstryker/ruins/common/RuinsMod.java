@@ -23,6 +23,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.CommandBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraftforge.event.AttachCapabilitiesEvent;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.entity.EntityEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
@@ -75,6 +76,16 @@ public class RuinsMod {
         return instance;
     }
 
+    @SubscribeEvent
+    public static void levelChunksCapabilitiesEvent(AttachCapabilitiesEvent.LevelChunks event) {
+        if (event.getObject().getLevel() instanceof ServerLevel) {
+            RuinsChunkData data = new RuinsChunkData();
+            event.addCapability(RuinsChunkData.ID, data);
+            // when the chunk unloads, invalidate drops the LazyOptional handed out by getCapability so nothing keeps the old chunk's data alive
+            event.addListener(data::invalidate);
+        }
+    }
+
     private static File getWorldSaveDir(Level iWorld) {
 
         if (iWorld instanceof ServerLevel) {
@@ -121,8 +132,8 @@ public class RuinsMod {
          * new concept of triggering Ruins generation: a player moving from one chunk to another shoots a "beam" several
          * chunks infront of them. at a certain minimum distance, this starts analyzing the chunk hit and its
          * surrounding chunks to try and spawn ruins in them. for performance, there can only be one such
-         * beam executing at a time, it will never trigger worldgen, and we mark processed chunks by setting a block
-         * in the bottom most/bedrock layer to some specific block
+         * beam executing at a time, it will never trigger worldgen, and we mark processed chunks in the chunk's
+         * saved data
          */
         if (instance != null
                 && event.getEntity() instanceof Player
@@ -201,14 +212,18 @@ public class RuinsMod {
             }
         }
 
-        BlockPos ruinsMarkerBlockPos = new BlockPos(chunkPos.getMinBlockX(), world.getMinY(), chunkPos.getMinBlockZ());
-        BlockState blockState = world.getBlockState(ruinsMarkerBlockPos);
-        if (blockState.is(Blocks.BARRIER)) {
+        LevelChunk chunk = world.getChunkSource().getChunkNow(chunkPos.x(), chunkPos.z());
+        RuinsChunkData chunkData = chunk == null ? null : chunk.getCapability(RuinsChunkData.CAPABILITY).orElse(null);
+        // the data is attached to every server chunk, also to chunks saved before it existed: those start uninspected and restoreOldMarkerBlock handles their old barrier, so the null check is only a safeguard
+        if (chunkData == null || chunkData.isInspected()) {
             return;
         }
-        // no neighbour or shape updates: the marker is on the chunk's corner, so its neighbours are in the next chunks,
-        // and updating them would load (or generate) those. Nothing around a bottom-layer barrier needs updating.
-        world.setBlock(ruinsMarkerBlockPos, Blocks.BARRIER.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+        chunkData.setInspected();
+        chunk.markUnsaved();
+
+        if (restoreOldMarkerBlock(world, chunkPos)) {
+            return;
+        }
 
         LOGGER.trace("Ruins generation for chunk {}", chunkPos);
         if (world.dimension().identifier().getPath().equals("the_nether")) {
@@ -218,6 +233,18 @@ public class RuinsMod {
         {
             worldHandle.generator.generateNormal(world, world.getRandom(), chunkPos.getMinBlockX(), chunkPos.getMinBlockZ());
         }
+    }
+
+    private boolean restoreOldMarkerBlock(ServerLevel world, ChunkPos chunkPos) {
+        BlockPos markerPos = new BlockPos(chunkPos.getMinBlockX(), world.getChunkSource().getGenerator().getMinY(), chunkPos.getMinBlockZ());
+        if (!world.getBlockState(markerPos).is(Blocks.BARRIER)) {
+            return false;
+        }
+        boolean bedrockFloor = world.getBlockState(markerPos.east()).is(Blocks.BEDROCK) || world.getBlockState(markerPos.south()).is(Blocks.BEDROCK);
+        BlockState floor = bedrockFloor ? Blocks.BEDROCK.defaultBlockState() : Blocks.AIR.defaultBlockState();
+        world.setBlock(markerPos, floor, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+        LOGGER.trace("Ruins replaced old chunk marker barrier at {} with {}", markerPos, floor);
+        return true;
     }
 
     @SubscribeEvent
