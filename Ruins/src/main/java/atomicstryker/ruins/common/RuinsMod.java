@@ -91,6 +91,7 @@ public class RuinsMod {
         if (event.getObject().getLevel() instanceof ServerLevel) {
             RuinsChunkData data = new RuinsChunkData();
             event.addCapability(RuinsChunkData.ID, data);
+            // when the chunk unloads, invalidate drops the LazyOptional handed out by getCapability so nothing keeps the old chunk's data alive
             event.addListener(data::invalidate);
         }
     }
@@ -215,6 +216,7 @@ public class RuinsMod {
 
         LevelChunk chunk = world.getChunkSource().getChunkNow(chunkPos.x, chunkPos.z);
         RuinsChunkData chunkData = chunk == null ? null : chunk.getCapability(RuinsChunkData.CAPABILITY).orElse(null);
+        // the data is attached to every server chunk, also to chunks saved before it existed: those start uninspected and restoreOldMarkerBlock handles their old barrier, so the null check is only a safeguard
         if (chunkData == null || chunkData.isInspected()) {
             return;
         }

@@ -9,6 +9,9 @@ import net.minecraftforge.common.capabilities.CapabilityToken;
 import net.minecraftforge.common.capabilities.ICapabilitySerializable;
 import net.minecraftforge.common.util.LazyOptional;
 
+/**
+ * Data Ruins attaches to every chunk on the server, saved together with the chunk.
+ */
 public class RuinsChunkData implements ICapabilitySerializable<ByteTag> {
 
     public static final ResourceLocation ID = new ResourceLocation(RuinsMod.MOD_ID, "chunk_data");
@@ -16,6 +19,7 @@ public class RuinsChunkData implements ICapabilitySerializable<ByteTag> {
     });
 
     private final LazyOptional<RuinsChunkData> holder = LazyOptional.of(() -> this);
+    // flag for Ruins to know this chunk was already subject to template spawn attempts
     private boolean inspected;
 
     public boolean isInspected() {
