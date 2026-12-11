@@ -13,10 +13,11 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.bus.BusGroup;
 import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 
+import java.lang.invoke.MethodHandles;
 import java.util.ArrayList;
 
 public class FinderCompassClientTicker {
@@ -32,7 +33,7 @@ public class FinderCompassClientTicker {
         repeat = false;
         currentSetting = null;
 
-        MinecraftForge.EVENT_BUS.register(this);
+        BusGroup.DEFAULT.register(MethodHandles.lookup(), this);
     }
 
     @SubscribeEvent
