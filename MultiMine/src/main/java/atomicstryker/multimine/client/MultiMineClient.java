@@ -13,10 +13,8 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -210,10 +208,9 @@ public class MultiMineClient {
         Level world = thePlayer.level();
         BlockPos bp = new BlockPos(x, y, z);
         BlockState state = world.getBlockState(bp);
-        Block block = state.getBlock();
-        if (block != Blocks.AIR) {
-            SoundType soundtype = block.getSoundType(state, world, bp, thePlayer);
-            mc.getSoundManager().play(new SimpleSoundInstance(soundtype.getHitSound(), SoundSource.BLOCKS, (soundtype.getVolume() + 1.0F) / 8.0F, soundtype.getPitch() * 0.5F, thePlayer.getRandom(), bp));
+        BlockSoundSet sounds = state.getSounds(world, bp, thePlayer);
+        if (sounds.breakSound().isPresent()) {
+            mc.getSoundManager().play(new SimpleSoundInstance(sounds.breakSound().get(), SoundSource.BLOCKS, (sounds.volume() + 1.0F) / 8.0F, sounds.pitch() * 0.5F, thePlayer.getRandom(), bp));
         }
         world.addDestroyBlockEffect(bp, state);
     }
