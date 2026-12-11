@@ -6,7 +6,7 @@ import atomicstryker.multimine.common.network.PartialBlockRemovalPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.Level;
-import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.eventbus.api.bus.BusGroup;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.network.ChannelBuilder;
 import net.minecraftforge.network.SimpleChannel;
@@ -15,6 +15,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import java.io.File;
+import java.lang.invoke.MethodHandles;
 import java.nio.file.Path;
 
 /**
@@ -55,7 +56,7 @@ public class MultiMine {
 
         LOGGER = LogManager.getLogger();
         MultiMine.LOGGER.info("mod instantiated");
-        MinecraftForge.EVENT_BUS.register(new MultiMineServer());
+        BusGroup.DEFAULT.register(MethodHandles.lookup(), new MultiMineServer());
     }
 
     /**

@@ -1,3 +1,6 @@
+26.4.1
+- updated for MC 26.4 and Forge 67.0.2
+
 26.3.2
 - https://github.com/AtomicStryker/atomicstrykers-minecraft-mods/pull/580
 - fixes stale world memory being kept by multi mine when quitting a world (until mining a block in another world), thanks to Flankrat and Claude
