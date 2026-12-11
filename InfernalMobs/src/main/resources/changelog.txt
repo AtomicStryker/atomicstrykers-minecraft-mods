@@ -1,3 +1,8 @@
+26.4.1
+- updated for MC 26.4 and Forge 67.0.2
+- note: /feclass and /spawninfernal commands had to be disabled as they lock up world load
+- i assume its some kind of bug to fix in MC or Forge
+
 26.3.2
 - fix Choke hurting players after it ends and drawing a second air bar (#577), thanks to Flankrat
 - updated to Forge 66.1.8 (eventbus changes)

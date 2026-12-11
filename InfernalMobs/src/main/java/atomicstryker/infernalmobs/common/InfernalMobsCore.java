@@ -241,8 +241,9 @@ public class InfernalMobsCore {
 
     @SubscribeEvent
     public static void registerCommands(RegisterCommandsEvent evt) {
-        evt.getDispatcher().register(InfernalCommandFindEntityClass.BUILDER);
-        evt.getDispatcher().register(InfernalCommandSpawnInfernal.BUILDER);
+        // something is broken in Forge 67.0.2, if commands are registered the game locks up on clicking singleplayer
+        // evt.getDispatcher().register(InfernalCommandFindEntityClass.BUILDER);
+        // evt.getDispatcher().register(InfernalCommandSpawnInfernal.BUILDER);
     }
 
     /**
