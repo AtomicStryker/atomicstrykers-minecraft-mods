@@ -17,7 +17,6 @@ import net.minecraft.util.profiling.ProfilerFiller;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.material.Fluids;
@@ -90,7 +89,7 @@ public class DynamicLights {
             new BlockLitWater(Fluids.WATER, BlockBehaviour.Properties.of()
                     .setId(ResourceKey.create(Registries.BLOCK, Identifier.fromNamespaceAndPath(MOD_ID, "lit_water")))
                     .mapColor(MapColor.WATER).replaceable().noCollision().strength(100.0F)
-                    .pushReaction(PushReaction.POPPED).noLootTable().liquid().sound(SoundType.EMPTY)
+                    .pushReaction(PushReaction.POPPED).noLootTable().liquid().noSound()
                     .lightLevel((x)
                             -> x.getValue(BlockStateProperties.POWER))));
 
