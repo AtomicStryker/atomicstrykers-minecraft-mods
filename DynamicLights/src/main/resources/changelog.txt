@@ -1,3 +1,6 @@
+26.4.1
+- updated for MC 26.4 and Forge 67.0.2
+
 26.3.3
 - fixes tagging json paths being wrong, thanks ThexXTURBOXx from Github, also his explanation
 
