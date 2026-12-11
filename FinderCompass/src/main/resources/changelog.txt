@@ -1,3 +1,6 @@
+26.4.1NF
+- updated to MC 26.4 with neoforge 26.4.0.16-beta
+
 26.3.1NF
 - updated to MC 26.3 with neoforge 26.3.0.7-beta
 

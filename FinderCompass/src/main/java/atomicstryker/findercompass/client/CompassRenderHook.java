@@ -2,20 +2,16 @@ package atomicstryker.findercompass.client;
 
 import atomicstryker.findercompass.common.CompassTargetData;
 import atomicstryker.findercompass.common.FinderCompassMod;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.core.BlockPos;
-import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
-import net.neoforged.neoforge.client.gui.GuiLayer;
-import org.jetbrains.annotations.NotNull;
+import net.neoforged.neoforge.client.event.RenderHudEvent;
 
 import java.util.Map.Entry;
 
@@ -33,22 +29,13 @@ public class CompassRenderHook {
     private static Boolean mustHoldCompassInHandToBeActive = null;
 
     @SubscribeEvent
-    public static void registerGuiLayers(RegisterGuiLayersEvent event) {
-        Minecraft mc = Minecraft.getInstance();
-        event.registerAboveAll(Identifier.fromNamespaceAndPath(FinderCompassMod.MOD_ID, "findercompassrenderer"),
-                new FinderCompassGuiOverlay());
-    }
-
-    public static class FinderCompassGuiOverlay implements GuiLayer {
-        @Override
-        public void render(@NotNull GuiGraphicsExtractor guiGraphics, DeltaTracker partialTick) {
-            if (mc == null) {
-                mc = Minecraft.getInstance();
-            }
-            updateConfigValues();
-            if (playerHasCompass()) {
-                renderCompassNeedles(guiGraphics);
-            }
+    public static void onHudRenderFinished(RenderHudEvent.Post event) {
+        if (mc == null) {
+            mc = Minecraft.getInstance();
+        }
+        updateConfigValues();
+        if (playerHasCompass()) {
+            renderCompassNeedles(event.getGuiGraphics());
         }
     }
 
