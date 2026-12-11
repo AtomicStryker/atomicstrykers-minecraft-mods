@@ -1,12 +1,12 @@
 package atomicstryker.ruins.common;
 
-import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.StringArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.permissions.Permissions;
 import net.minecraftforge.event.level.BlockEvent;
 
 public class CommandParseTemplate {
@@ -15,10 +15,10 @@ public class CommandParseTemplate {
     private static String templateName;
     public static final LiteralArgumentBuilder<CommandSourceStack> BUILDER =
             Commands.literal("parseruin")
-                    .requires((caller) -> caller.permissions().hasPermission(Permissions.COMMANDS_ADMIN))
-                    .then(Commands.argument("input", StringArgumentType.greedyString())
+                    .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_ADMINS))
+                    .then(Commands.argument("input", StringArgument.greedyString())
                             .executes((caller) -> {
-                                execute(caller.getSource().getPlayerOrException(), StringArgumentType.getString(caller, "input"));
+                                execute(caller.getSource().getPlayerOrException(), StringArgument.getString(caller, "input"));
                                 return 1;
                             }));
 

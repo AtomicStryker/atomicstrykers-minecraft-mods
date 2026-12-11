@@ -693,3 +693,6 @@ a: setAccessible now true
 26.3.6
 + merge PR https://github.com/AtomicStryker/atomicstrykers-minecraft-mods/pull/585 by Flankrat and Claude
 + keep the chunk-inspected marker in chunk data instead of a barrier in the bedrock floor (#585)
+
+26.4.1
++ updated for MC 26.4 and Forge 67.0.2
