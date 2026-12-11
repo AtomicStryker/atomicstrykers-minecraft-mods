@@ -110,10 +110,10 @@ class FileHandler {
             Set<Holder.Reference<Biome>> biomeSet = biomeRegistryLookup.listElements().collect(Collectors.toSet());
             for (Holder.Reference<Biome> biomeReference : biomeSet) {
                 try {
-                    loadSpecificTemplates(templPath, biomeReference.getKey().identifier().getPath());
+                    loadSpecificTemplates(templPath, biomeReference.key().identifier().getPath());
                     // pw.println("Loaded " + bgb.biomeName + " ruins templates, biomeID " + bgb.biomeID);
                 } catch (Exception e) {
-                    RuinsMod.LOGGER.error("There was an error when loading the {} ruins templates:", biomeReference.getKey().identifier().getPath(), e);
+                    RuinsMod.LOGGER.error("There was an error when loading the {} ruins templates:", biomeReference.key().identifier().getPath(), e);
                 }
             }
 

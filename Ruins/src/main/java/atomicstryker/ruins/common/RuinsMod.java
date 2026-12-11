@@ -78,7 +78,7 @@ public class RuinsMod {
     }
 
     public static final DeferredRegister<AttachmentType<?>> MOD_ATTACHMENT_TYPES =
-            DeferredRegister.create(NeoForgeRegistries.ATTACHMENT_TYPES, RuinsMod.MOD_ID);
+            DeferredRegister.create(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, RuinsMod.MOD_ID);
 
     public static final Supplier<AttachmentType<Boolean>> ATTACHMENT_CHUNK_INSPECTED = MOD_ATTACHMENT_TYPES.register(
             "chunk_data",
