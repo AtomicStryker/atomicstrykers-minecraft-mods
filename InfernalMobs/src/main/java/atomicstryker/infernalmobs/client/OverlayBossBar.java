@@ -4,14 +4,12 @@ import atomicstryker.infernalmobs.common.InfernalMobsCore;
 import atomicstryker.infernalmobs.common.MobModifier;
 import atomicstryker.infernalmobs.common.network.HealthPacket;
 import atomicstryker.infernalmobs.common.network.MobModsPacket;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.BossHealthOverlay;
 import net.minecraft.client.gui.components.LerpingBossEvent;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
 import net.minecraft.util.ARGB;
 import net.minecraft.world.BossEvent;
 import net.minecraft.world.entity.Entity;
@@ -25,12 +23,9 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.ModLoadingContext;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
-import net.neoforged.neoforge.client.gui.GuiLayer;
+import net.neoforged.neoforge.client.event.RenderHudEvent;
 import net.neoforged.neoforge.client.network.ClientPacketDistributor;
-import org.jetbrains.annotations.NotNull;
 
 import java.lang.reflect.Field;
 import java.util.LinkedHashMap;
@@ -44,93 +39,84 @@ public class OverlayBossBar {
 
     private static Minecraft mc;
 
-    private static long healthBarRetainTime;
-    private static LivingEntity retainedTarget;
-    private static long nextPacketTime;
+    private static long healthBarRetainTime = 0;
+    private static LivingEntity retainedTarget = null;
+    private static long nextPacketTime = 0;
 
     private static LinkedHashMap<UUID, LerpingBossEvent> vanillaBossEventsMap = null;
 
     @SubscribeEvent
-    public static void registerGuiLayers(RegisterGuiLayersEvent event) {
-        event.registerAboveAll(Identifier.fromNamespaceAndPath(ModLoadingContext.get().getActiveNamespace(), InfernalMobsCore.MOD_ID + "_bossbar"), new InfernalMobsHealthBarGuiOverlay());
+    public static void onHudRenderFinished(RenderHudEvent.Post event) {
         mc = Minecraft.getInstance();
-        healthBarRetainTime = 0;
-        retainedTarget = null;
-        nextPacketTime = 0;
-    }
 
-    public static class InfernalMobsHealthBarGuiOverlay implements GuiLayer {
-        @Override
-        public void render(@NotNull GuiGraphicsExtractor guiGraphics, DeltaTracker partialTick) {
-            if (InfernalMobsCore.instance().getIsHealthBarDisabled() || mc.gui.hud.getBossOverlay().shouldPlayMusic()) {
-                return;
-            }
+        if (InfernalMobsCore.instance().getIsHealthBarDisabled() || mc.gui.hud.getBossOverlay().shouldPlayMusic()) {
+            return;
+        }
 
-            LivingEntity ent = getEntityCrosshairOver(partialTick.getRealtimeDeltaTicks(), mc);
-            boolean retained = false;
+        LivingEntity ent = getEntityCrosshairOver(event.getGuiGraphics().partialTicks(), mc);
+        boolean retained = false;
 
-            if (ent == null && System.currentTimeMillis() < healthBarRetainTime) {
-                ent = retainedTarget;
-                retained = true;
-            } else if (retainedTarget != null) {
-                vanillaBossEventsMap.remove(retainedTarget.getUUID());
-                retainedTarget = null;
-            }
+        if (ent == null && System.currentTimeMillis() < healthBarRetainTime) {
+            ent = retainedTarget;
+            retained = true;
+        } else if (retainedTarget != null) {
+            vanillaBossEventsMap.remove(retainedTarget.getUUID());
+            retainedTarget = null;
+        }
 
-            if (vanillaBossEventsMap == null) {
-                boolean hackSuccess = false;
-                for (Field declaredField : BossHealthOverlay.class.getDeclaredFields()) {
-                    if (declaredField.getType() == Map.class) {
-                        declaredField.setAccessible(true);
-                        try {
-                            vanillaBossEventsMap = (LinkedHashMap<UUID, LerpingBossEvent>) declaredField.get(mc.gui.hud.getBossOverlay());
-                            hackSuccess = true;
-                        } catch (IllegalAccessException e) {
-                            hackSuccess = false;
-                        }
+        if (vanillaBossEventsMap == null) {
+            boolean hackSuccess = false;
+            for (Field declaredField : BossHealthOverlay.class.getDeclaredFields()) {
+                if (declaredField.getType() == Map.class) {
+                    declaredField.setAccessible(true);
+                    try {
+                        vanillaBossEventsMap = (LinkedHashMap<UUID, LerpingBossEvent>) declaredField.get(mc.gui.hud.getBossOverlay());
+                        hackSuccess = true;
+                    } catch (IllegalAccessException e) {
+                        hackSuccess = false;
                     }
                 }
-                if (!hackSuccess) {
-                    vanillaBossEventsMap = new LinkedHashMap<>();
-                }
             }
+            if (!hackSuccess) {
+                vanillaBossEventsMap = new LinkedHashMap<>();
+            }
+        }
 
-            if (ent != null) {
-                MobModifier mod = InfernalMobsCore.getMobModifiers(ent);
-                if (mod != null) {
-                    askServerHealth(ent);
+        if (ent != null) {
+            MobModifier mod = InfernalMobsCore.getMobModifiers(ent);
+            if (mod != null) {
+                askServerHealth(ent);
 
-                    UUID uuid = ent.getUUID();
-                    Component name = Component.literal(mod.getEntityDisplayName(ent));
-                    float progress = mod.getActualHealth(ent) / mod.getActualMaxHealth(ent);
-                    if (ent.isDeadOrDying()) {
-                        progress = 0.01F;
-                    }
-                    int modStr = mod.getModSize();
-                    /* green for elite, yellow for ultra, red for infernal */
-                    BossEvent.BossBarColor color = (modStr <= 5) ? BossEvent.BossBarColor.GREEN : (modStr <= 10) ? BossEvent.BossBarColor.YELLOW : BossEvent.BossBarColor.RED;
+                UUID uuid = ent.getUUID();
+                Component name = Component.literal(mod.getEntityDisplayName(ent));
+                float progress = mod.getActualHealth(ent) / mod.getActualMaxHealth(ent);
+                if (ent.isDeadOrDying()) {
+                    progress = 0.01F;
+                }
+                int modStr = mod.getModSize();
+                /* green for elite, yellow for ultra, red for infernal */
+                BossEvent.BossBarColor color = (modStr <= 5) ? BossEvent.BossBarColor.GREEN : (modStr <= 10) ? BossEvent.BossBarColor.YELLOW : BossEvent.BossBarColor.RED;
 
-                    if (!vanillaBossEventsMap.containsKey(uuid)) {
-                        // last 3 param bools are darkenScreen, playBossMusic and worldFog
-                        vanillaBossEventsMap.put(uuid, new LerpingBossEvent(uuid, name, progress, color, BossEvent.BossBarOverlay.PROGRESS, false, false, false));
-                    } else {
-                        LerpingBossEvent bossEvent = vanillaBossEventsMap.get(uuid);
-                        bossEvent.setProgress(progress);
-                    }
-
-                    // MC supports multiple bosses. Infernal Mobs does not. hide the modifier subdisplay in multi case
-                    if (vanillaBossEventsMap.size() == 1) {
-                        drawModifiersUnderHealthBar(guiGraphics, mod);
-                    }
-
-                    if (!retained) {
-                        retainedTarget = ent;
-                        healthBarRetainTime = System.currentTimeMillis() + 3000L;
-                    }
-
+                if (!vanillaBossEventsMap.containsKey(uuid)) {
+                    // last 3 param bools are darkenScreen, playBossMusic and worldFog
+                    vanillaBossEventsMap.put(uuid, new LerpingBossEvent(uuid, name, progress, color, BossEvent.BossBarOverlay.PROGRESS, false, false, false));
                 } else {
-                    askServerMods(ent);
+                    LerpingBossEvent bossEvent = vanillaBossEventsMap.get(uuid);
+                    bossEvent.setProgress(progress);
                 }
+
+                // MC supports multiple bosses. Infernal Mobs does not. hide the modifier subdisplay in multi case
+                if (vanillaBossEventsMap.size() == 1) {
+                    drawModifiersUnderHealthBar(event.getGuiGraphics(), mod);
+                }
+
+                if (!retained) {
+                    retainedTarget = ent;
+                    healthBarRetainTime = System.currentTimeMillis() + 3000L;
+                }
+
+            } else {
+                askServerMods(ent);
             }
         }
     }
