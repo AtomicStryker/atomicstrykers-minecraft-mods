@@ -3,11 +3,13 @@ package atomicstryker.infernalmobs.common;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.IntegerArgument;
+import net.minecraft.commands.arguments.StringArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
-import net.minecraft.server.permissions.Permissions;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -18,14 +20,14 @@ public class InfernalCommandSpawnInfernal {
 
     public static final LiteralArgumentBuilder<CommandSourceStack> BUILDER =
             Commands.literal("spawninfernal")
-                    .requires((caller) -> caller.permissions().hasPermission(Permissions.COMMANDS_ADMIN))
-                    .then(Commands.argument("x", IntegerArgumentType.integer())
-                            .then(Commands.argument("y", IntegerArgumentType.integer())
-                                    .then(Commands.argument("z", IntegerArgumentType.integer())
-                                            .then(Commands.argument("entClass", StringArgumentType.word())
-                                                    .then(Commands.argument("modifiers", StringArgumentType.greedyString())
+                    .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_ADMINS))
+                    .then(Commands.argument("x", IntegerArgument.integer())
+                            .then(Commands.argument("y", IntegerArgument.integer())
+                                    .then(Commands.argument("z", IntegerArgument.integer())
+                                            .then(Commands.argument("entClass", StringArgument.word())
+                                                    .then(Commands.argument("modifiers", StringArgument.greedyString())
                                                             .executes((caller) -> {
-                                                                execute(caller.getSource(), IntegerArgumentType.getInteger(caller, "x"), IntegerArgumentType.getInteger(caller, "y"), IntegerArgumentType.getInteger(caller, "z"), StringArgumentType.getString(caller, "entClass"), StringArgumentType.getString(caller, "modifiers"));
+                                                                execute(caller.getSource(), IntegerArgument.getInteger(caller, "x"), IntegerArgumentType.getInteger(caller, "y"), IntegerArgumentType.getInteger(caller, "z"), StringArgumentType.getString(caller, "entClass"), StringArgumentType.getString(caller, "modifiers"));
                                                                 return 1;
                                                             }))))));
 

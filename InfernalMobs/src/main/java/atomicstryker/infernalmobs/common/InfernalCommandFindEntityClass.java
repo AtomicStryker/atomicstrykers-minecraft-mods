@@ -1,22 +1,22 @@
 package atomicstryker.infernalmobs.common;
 
-import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.StringArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
-import net.minecraft.server.permissions.Permissions;
 import net.minecraftforge.registries.ForgeRegistries;
 import org.apache.logging.log4j.Level;
 
 public class InfernalCommandFindEntityClass {
     public static final LiteralArgumentBuilder<CommandSourceStack> BUILDER =
             Commands.literal("feclass")
-                    .requires((caller) -> caller.permissions().hasPermission(Permissions.COMMANDS_ADMIN))
-                    .then(Commands.argument("entClass", StringArgumentType.word())
+                    .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_ADMINS))
+                    .then(Commands.argument("entClass", StringArgument.word())
                             .executes((caller) -> {
-                                execute(caller.getSource(), StringArgumentType.getString(caller, "entClass"));
+                                execute(caller.getSource(), StringArgument.getString(caller, "entClass"));
                                 return 1;
                             }));
 

@@ -1,3 +1,6 @@
+26.4.2
+- fixed the commands. api changed a bunch but old still compiles
+
 26.4.1
 - updated for MC 26.4 and Forge 67.0.2
 - note: /feclass and /spawninfernal commands had to be disabled as they lock up world load
