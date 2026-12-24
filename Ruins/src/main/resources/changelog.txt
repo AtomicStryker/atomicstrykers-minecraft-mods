@@ -697,3 +697,6 @@ a: setAccessible now true
 
 26.4.1NF
 + updated to MC 26.4 and neoforge 26.4.0.16-beta
+
+26.4.1.1NF
++ updated to MC 26.4.1 and neoforge 26.4.1.5-beta
