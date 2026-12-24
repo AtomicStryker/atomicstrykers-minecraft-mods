@@ -696,3 +696,6 @@ a: setAccessible now true
 
 26.4.1
 + updated for MC 26.4 and Forge 67.0.2
+
+26.4.1.1
++ updated for MC 26.4.1 and Forge 68.0.2
