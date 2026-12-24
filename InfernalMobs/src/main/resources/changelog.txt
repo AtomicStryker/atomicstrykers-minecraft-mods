@@ -1,3 +1,6 @@
+26.4.1.1
+- updated for MC 26.4.1 and Forge 68.0.2
+
 26.4.2
 - fixed the commands. api changed a bunch but old still compiles
 
