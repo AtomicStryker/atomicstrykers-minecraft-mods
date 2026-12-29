@@ -6,11 +6,11 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
 
 /**
- * Tracks how much progress a player can really have made on the block they are mining, so the server
- * does not have to believe the progress a client reports.
- * It grows every server tick by the mining speed the server itself computes for the player.
+ * Tracks how much progress a player can really have made on a block they are CURRENTLY mining, so the server
+ * can validate the partial progress packets a client sends. Otherwise, malicious packets could cause world generation
+ * or straight up cheat. Budget grows every server tick by the mining speed the server itself computes for the player.
  */
-class MiningBudget {
+public class MiningBudget {
 
     /**
      * ServerPlayerGameMode breaks a block once the server counted 70% of the needed time, to make up for lag.
@@ -19,31 +19,34 @@ class MiningBudget {
 
     private final ResourceKey<Level> dimension;
     private final BlockPos pos;
-    private float available;
+    private float plausiblePossibleProgress;
     private boolean clientFinished;
 
+    /**
+     * a budget is specifically for a player in a fixed dimension and one particular block
+     */
     MiningBudget(ServerPlayer player, BlockPos pos) {
         this.dimension = player.level().dimension();
-        this.pos = pos.immutable();
+        this.pos = pos;
     }
 
-    ResourceKey<Level> getDimension() {
+    public ResourceKey<Level> getDimension() {
         return dimension;
     }
 
-    BlockPos getPos() {
+    public BlockPos getPos() {
         return pos;
     }
 
-    boolean isFor(ServerPlayer player, BlockPos other) {
+    public boolean isFor(ServerPlayer player, BlockPos other) {
         return pos.equals(other) && dimension.equals(player.level().dimension());
     }
 
     /**
-     * Adds one tick of mining. Unbreakable blocks have a speed of 0 and never gain anything.
+     * Adds one sever tick of mining time. Unbreakable blocks have a speed of 0 and never advance
      */
-    void tick(ServerPlayer player) {
-        available += player.level().getBlockState(pos).getDestroyProgress(player, player.level(), pos) / VANILLA_TOLERANCE;
+    public void onLevelTick(ServerPlayer player) {
+        plausiblePossibleProgress += player.level().getBlockState(pos).getDestroyProgress(player, player.level(), pos) / VANILLA_TOLERANCE;
     }
 
     /**
@@ -51,13 +54,14 @@ class MiningBudget {
      *
      * @return the progress the server accepts, never less than current
      */
-    float advance(float current, float reported) {
+    public float advanceByPlausibleAmount(float current, float reported) {
         // also false if reported is NaN
         if (!(reported > current)) {
             return current;
         }
-        float granted = Math.min(reported - current, available);
-        available -= granted;
+        // if the progress reported is implausibly fast, limit it down
+        float granted = Math.min(reported - current, plausiblePossibleProgress);
+        plausiblePossibleProgress -= granted;
         return current + granted;
     }
 

@@ -47,8 +47,10 @@ public class MultiMineClient implements ISidedProxy {
     private BlockPos lastClickedBlock;
     private float lastBlockCompletion;
 
-    // null until the server sends its lists, servers with an older version never do
-    private BanListPacket serverBanLists;
+    // null after each login until the server sends its lists, servers with an older version never do
+    private BanListPacket serverBanLists = null;
+    // made from local config and cached once on login, used until the server overrides it
+    private BanListPacket clientBanLists = null;
 
     /**
      * Client instance of Multi Mine Mod. Keeps track of whether or not the current Server has the Mod,
@@ -84,15 +86,15 @@ public class MultiMineClient implements ISidedProxy {
 
     @Override
     public void handleBanListPacket(BanListPacket payload, IPayloadContext context) {
-        context.enqueueWork(() -> serverBanLists = payload);
+        context.enqueueWork(() -> instance().onServerSentBanlist(payload));
     }
 
     /**
      * same check as on the server, falls back to the config of the client if the server did not send its lists
      */
-    private boolean isBanned(ItemStack item, BlockState block) {
-        BanListPacket banLists = serverBanLists != null ? serverBanLists : BanListPacket.of(MultiMine.instance().getConfig());
-        return banLists.isBanned(item, block);
+    private boolean isBannedItemOrBlock(ItemStack item, BlockState block) {
+        BanListPacket banLists = serverBanLists != null ? serverBanLists : clientBanLists;
+        return banLists.isBannedItemOrBlock(item, block);
     }
 
     public static MultiMineClient instance() {
@@ -102,9 +104,11 @@ public class MultiMineClient implements ISidedProxy {
     @SubscribeEvent
     public static void playerLoginToServer(ClientPlayerNetworkEvent.LoggingIn evt) {
         mc = Minecraft.getInstance();
-        MultiMine.LOGGER.info("MultiMineClient playerLoginToServer: " + evt.getPlayer());
+        MultiMine.LOGGER.info("MultiMineClient playerLoginToServer: {}", evt.getPlayer());
         MultiMine.instance().initIfNeeded(evt.getPlayer().level());
+        // reinit client and server ban lists
         instance().serverBanLists = null;
+        instance().clientBanLists = BanListPacket.of(MultiMine.instance().getConfig());
     }
 
     public static File getMcFolder() {
@@ -126,7 +130,7 @@ public class MultiMineClient implements ISidedProxy {
         thePlayer = event.getEntity();
         BlockPos pos = event.getPos();
 
-        if (isBanned(thePlayer.getMainHandItem(), thePlayer.level().getBlockState(pos))) {
+        if (isBannedItemOrBlock(thePlayer.getMainHandItem(), thePlayer.level().getBlockState(pos))) {
             // the server keeps no progress for these, adding it up here would break the block only on the client
             MultiMine.instance().debugPrint("aborting because the item or block is banned");
             return;
@@ -383,5 +387,10 @@ public class MultiMineClient implements ISidedProxy {
                 break;
             }
         }
+    }
+
+    public void onServerSentBanlist(BanListPacket banListPacket) {
+        instance().serverBanLists = banListPacket;
+        MultiMine.instance().debugPrint("Client received BanListPacket from server");
     }
 }
