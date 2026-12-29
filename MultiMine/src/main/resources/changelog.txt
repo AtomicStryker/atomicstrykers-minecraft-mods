@@ -1,3 +1,8 @@
+26.4.1.2NF
+- serverside now sends its ban list to clients to prevent ghost block pops
+- serverside now prevents some abusive/cheat manipulated packets from clients
+- thanks D3nnis3n from github
+
 26.4.1.1NF
 - updated to MC 26.4.1 with neoforge 26.4.1.5-beta
 
