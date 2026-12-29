@@ -2,6 +2,7 @@ package atomicstryker.multimine.client;
 
 import atomicstryker.multimine.common.MultiMine;
 import atomicstryker.multimine.common.PartiallyMinedBlock;
+import atomicstryker.multimine.common.network.BanListPacket;
 import atomicstryker.multimine.common.network.PartialBlockPacket;
 import atomicstryker.multimine.common.network.PartialBlockRemovalPacket;
 import net.minecraft.client.Minecraft;
@@ -12,6 +13,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.sounds.BlockSoundSet;
@@ -39,6 +41,9 @@ public class MultiMineClient {
     private int arrayOverWriteIndex;
     private BlockPos lastClickedBlock;
     private float lastBlockCompletion;
+
+    // null until the server sends its lists, servers with an older version never do
+    private BanListPacket serverBanLists;
 
     /**
      * Client instance of Multi Mine Mod. Keeps track of whether or not the current Server has the Mod,
@@ -69,6 +74,18 @@ public class MultiMineClient {
                 instance().onServerSentPartialBlockDeleteCommand(new BlockPos(payload.x(), payload.y(), payload.z())));
     }
 
+    public static void handleBanListPacket(BanListPacket payload, IPayloadContext context) {
+        context.enqueueWork(() -> instance().serverBanLists = payload);
+    }
+
+    /**
+     * same check as on the server, falls back to the config of the client if the server did not send its lists
+     */
+    private boolean isBanned(ItemStack item, BlockState block) {
+        BanListPacket banLists = serverBanLists != null ? serverBanLists : BanListPacket.of(MultiMine.instance().getConfig());
+        return banLists.isBanned(item, block);
+    }
+
     public static MultiMineClient instance() {
         return instance;
     }
@@ -78,6 +95,7 @@ public class MultiMineClient {
         mc = Minecraft.getInstance();
         MultiMine.LOGGER.info("MultiMineClient playerLoginToServer: " + evt.getPlayer());
         MultiMine.instance().initIfNeeded(evt.getPlayer().level());
+        instance().serverBanLists = null;
     }
 
     public static File getMcFolder() {
@@ -98,6 +116,12 @@ public class MultiMineClient {
 
         Player player = event.getEntity();
         BlockPos pos = event.getPos();
+
+        if (isBanned(player.getMainHandItem(), player.level().getBlockState(pos))) {
+            // the server keeps no progress for these, adding it up here would break the block only on the client
+            MultiMine.instance().debugPrint("aborting because the item or block is banned");
+            return;
+        }
 
         if (!destroyProgressFieldFound()) {
             // on the very first blockbreak tick, we cant tell which is the target field
@@ -243,6 +267,10 @@ public class MultiMineClient {
 
         if (regenerating && pos.equals(lastClickedBlock) && progress >= 0) {
             lastBlockCompletion = progress;
+        }
+        if (progress < 0 && pos.equals(lastClickedBlock)) {
+            // forget the reported progress too, else the client reports nothing for this block until it gets past it
+            lastBlockCompletion = 0F;
         }
 
         for (int arrayIndex = 0; arrayIndex < partiallyMinedBlocksArray.length; arrayIndex++) {
