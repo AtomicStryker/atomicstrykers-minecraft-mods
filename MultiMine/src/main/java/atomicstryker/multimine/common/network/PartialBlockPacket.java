@@ -5,7 +5,6 @@ import atomicstryker.multimine.common.MultiMineServer;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.event.network.CustomPayloadEvent;
-import net.minecraftforge.server.ServerLifecycleHooks;
 
 public record PartialBlockPacket(String user, int x, int y, int z, float value, boolean regenerating) {
 
@@ -26,13 +25,12 @@ public record PartialBlockPacket(String user, int x, int y, int z, float value, 
 
     public static void handle(PartialBlockPacket packet, CustomPayloadEvent.Context context) {
         context.enqueueWork(() -> {
-            if (packet.user.equals("server")) {
-                context.enqueueWork(() -> MultiMineClient.instance().onServerSentPartialBlockData(packet.x, packet.y, packet.z, packet.value, packet.regenerating));
+            // never trust the name in the packet, only the connection it came from. The sender is null on the client
+            ServerPlayer p = context.getSender();
+            if (p != null) {
+                MultiMineServer.instance().onClientSentPartialBlockPacket(p, packet.x, packet.y, packet.z, packet.value);
             } else {
-                ServerPlayer p = ServerLifecycleHooks.getCurrentServer().getPlayerList().getPlayerByName(packet.user);
-                if (p != null) {
-                    context.enqueueWork(() -> MultiMineServer.instance().onClientSentPartialBlockPacket(p, packet.x, packet.y, packet.z, packet.value));
-                }
+                MultiMineClient.instance().onServerSentPartialBlockData(packet.x, packet.y, packet.z, packet.value, packet.regenerating);
             }
         });
         context.setPacketHandled(true);

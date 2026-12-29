@@ -2,6 +2,7 @@ package atomicstryker.multimine.client;
 
 import atomicstryker.multimine.common.MultiMine;
 import atomicstryker.multimine.common.PartiallyMinedBlock;
+import atomicstryker.multimine.common.network.BanListPacket;
 import atomicstryker.multimine.common.network.PartialBlockPacket;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
@@ -10,6 +11,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -39,6 +41,11 @@ public class MultiMineClient {
     private BlockPos lastClickedBlock;
     private float lastBlockCompletion;
 
+    // null after each login until the server sends its lists, servers with an older version never do
+    private BanListPacket serverBanLists = null;
+    // made from local config and cached once on login, used until the server overrides it
+    private BanListPacket clientBanLists = null;
+
     /**
      * Client instance of Multi Mine Mod. Keeps track of whether or not the current Server has the Mod,
      * the current Block being mined, and hacks into the vanilla "partially Destroyed Blocks" RenderMap.
@@ -62,9 +69,25 @@ public class MultiMineClient {
     @SubscribeEvent
     public static void playerLoginToServer(ClientPlayerNetworkEvent.LoggingIn evt) {
         mc = Minecraft.getInstance();
-        MultiMine.LOGGER.info("MultiMineClient playerLoginToServer: " + evt.getPlayer());
+        MultiMine.LOGGER.info("MultiMineClient playerLoginToServer: {}", evt.getPlayer());
         MultiMine.instance().initIfNeeded(evt.getPlayer().level());
         instance().reset();
+        // reinit client and server ban lists
+        instance().serverBanLists = null;
+        instance().clientBanLists = BanListPacket.of(MultiMine.instance().getConfig());
+    }
+
+    public void onServerSentBanlist(BanListPacket banListPacket) {
+        serverBanLists = banListPacket;
+        MultiMine.instance().debugPrint("Client received BanListPacket from server");
+    }
+
+    /**
+     * same check as on the server, falls back to the config of the client if the server did not send its lists
+     */
+    private boolean isBannedItemOrBlock(ItemStack item, BlockState block) {
+        BanListPacket banLists = serverBanLists != null ? serverBanLists : clientBanLists;
+        return banLists.isBannedItemOrBlock(item, block);
     }
 
     /**
@@ -100,6 +123,12 @@ public class MultiMineClient {
 
         if (!player.level().isClientSide()) {
             // only clientside pls
+            return;
+        }
+
+        if (isBannedItemOrBlock(player.getMainHandItem(), player.level().getBlockState(pos))) {
+            // the server keeps no progress for these, adding it up here would break the block only on the client
+            MultiMine.instance().debugPrint("aborting because the item or block is banned");
             return;
         }
 
@@ -251,6 +280,10 @@ public class MultiMineClient {
 
         if (regenerating && pos.equals(lastClickedBlock) && progress >= 0) {
             lastBlockCompletion = progress;
+        }
+        if (progress < 0 && pos.equals(lastClickedBlock)) {
+            // forget the reported progress too, else the client reports nothing for this block until it gets past it
+            lastBlockCompletion = 0F;
         }
 
         for (int arrayIndex = 0; arrayIndex < partiallyMinedBlocksArray.length; arrayIndex++) {

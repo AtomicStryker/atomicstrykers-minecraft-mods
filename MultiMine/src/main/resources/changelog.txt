@@ -1,3 +1,8 @@
+26.4.1.2
+- serverside now sends its ban list to clients to prevent ghost block pops
+- serverside now prevents some abusive/cheat manipulated packets from clients
+- thanks D3nnis3n from github
+
 26.4.1.1
 - updated for MC 26.4.1 and Forge 68.0.2
 

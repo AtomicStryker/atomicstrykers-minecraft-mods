@@ -1,6 +1,7 @@
 package atomicstryker.multimine.common;
 
 import atomicstryker.multimine.client.MultiMineClient;
+import atomicstryker.multimine.common.network.BanListPacket;
 import atomicstryker.multimine.common.network.PartialBlockPacket;
 import atomicstryker.multimine.common.network.PartialBlockRemovalPacket;
 import net.minecraft.resources.Identifier;
@@ -49,6 +50,19 @@ public class MultiMine {
             .decoder(PartialBlockRemovalPacket::decode)
             .encoder(PartialBlockRemovalPacket::encode)
             .consumerNetworkThread(PartialBlockRemovalPacket::handle)
+            .add();
+
+    // separate channel, so we can tell whether the other side knows the ban list packet at all
+    public static SimpleChannel banListChannel = ChannelBuilder.named(Identifier.parse("as_mm_bans")).
+            clientAcceptedVersions((status, version) -> true).
+            serverAcceptedVersions((status, version) -> true).
+            networkProtocolVersion(1)
+            .simpleChannel()
+
+            .messageBuilder(BanListPacket.class)
+            .decoder(BanListPacket::decode)
+            .encoder(BanListPacket::encode)
+            .consumerNetworkThread(BanListPacket::handle)
             .add();
 
     public MultiMine() {
