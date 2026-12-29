@@ -1,6 +1,7 @@
 package atomicstryker.multimine.common;
 
 import atomicstryker.multimine.client.MultiMineClient;
+import atomicstryker.multimine.common.network.BanListPacket;
 import atomicstryker.multimine.common.network.PartialBlockPacket;
 import atomicstryker.multimine.common.network.PartialBlockRemovalPacket;
 import net.minecraft.server.MinecraftServer;
@@ -58,6 +59,8 @@ public class MultiMine {
         registrar.playBidirectional(PartialBlockPacket.TYPE, PartialBlockPacket.STREAM_CODEC, MultiMineServer::handlePartialBlockPacket, this::handlePartialBlockPacketClient);
 
         registrar.playToClient(PartialBlockRemovalPacket.TYPE, PartialBlockRemovalPacket.STREAM_CODEC, this::handlePartialBlockRemovalPacketClient);
+
+        registrar.playToClient(BanListPacket.TYPE, BanListPacket.STREAM_CODEC, this::handleBanListPacketClient);
     }
 
     private void handlePartialBlockPacketClient(PartialBlockPacket partialBlockPacket, IPayloadContext iPayloadContext) {
@@ -69,6 +72,12 @@ public class MultiMine {
     private void handlePartialBlockRemovalPacketClient(PartialBlockRemovalPacket partialBlockRemovalPacket, IPayloadContext iPayloadContext) {
         if (FMLEnvironment.getDist().isClient()) {
             MultiMineClient.handlePartialBlockRemovalPacket(partialBlockRemovalPacket, iPayloadContext);
+        }
+    }
+
+    private void handleBanListPacketClient(BanListPacket banListPacket, IPayloadContext iPayloadContext) {
+        if (FMLEnvironment.getDist().isClient()) {
+            MultiMineClient.handleBanListPacket(banListPacket, iPayloadContext);
         }
     }
 
