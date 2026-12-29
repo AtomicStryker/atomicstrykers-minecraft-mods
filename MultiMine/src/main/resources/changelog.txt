@@ -1,3 +1,8 @@
+1.21.1.2NF
+- serverside now sends its ban list to clients to prevent ghost block pops
+- serverside now prevents some abusive/cheat manipulated packets from clients
+- thanks D3nnis3n from github
+
 1.21.3NF
 - multi mine now resets serverside block destroy tracking to sidestep a bug
   with breaking waterlogged blocks and replacing them, github issue 520
