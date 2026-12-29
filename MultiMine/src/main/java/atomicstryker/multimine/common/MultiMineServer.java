@@ -112,7 +112,7 @@ public class MultiMineServer {
         }
         if (budget == null) {
             // the player did not start to mine this block or another mod cancelled it, the client should not cache progress either
-            MultiMine.instance().debugPrint("Server rejecting progress for [{}|{}|{}], player is not mining it", x, y, z);
+            MultiMine.instance().debugPrint("Server rejecting progress for [{}|{}|{}], no progress started on block", x, y, z);
             sendPartiallyMinedBlockToPlayer(player, new PartiallyMinedBlock(x, y, z, dimension, -1F));
             return;
         }
@@ -130,7 +130,7 @@ public class MultiMineServer {
         newblock.setLastTimeMined(System.currentTimeMillis() + MultiMine.instance().getInitialBlockRegenDelay());
         for (PartiallyMinedBlock iterBlock : partiallyMinedBlocks) {
             if (iterBlock.equals(newblock)) {
-                iterBlock.setProgress(budget.advance(iterBlock.getProgress(), value));
+                iterBlock.setProgress(budget.advanceByPlausibleAmount(iterBlock.getProgress(), value));
                 iterBlock.setLastTimeMined(System.currentTimeMillis() + MultiMine.instance().getInitialBlockRegenDelay());
                 MultiMine.instance().debugPrint("Server updating partial block at: [{}|{}|{}], progress now: {}", x, y, z, iterBlock.getProgress());
 
@@ -244,7 +244,7 @@ public class MultiMineServer {
                     removeMiningBudget(player, budget);
                     continue;
                 }
-                budget.tick(player);
+                budget.onLevelTick(player);
                 if (budget.isClientFinished()) {
                     onClientSentPartialBlockPacket(player, pos.getX(), pos.getY(), pos.getZ(), 1.0F);
                 }

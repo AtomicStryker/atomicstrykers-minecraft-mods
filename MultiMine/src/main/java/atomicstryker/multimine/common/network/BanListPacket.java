@@ -19,7 +19,7 @@ import java.util.Map;
  */
 public record BanListPacket(List<String> items, List<String> blocks) implements CustomPacketPayload {
 
-    public static final Type<BanListPacket> TYPE = new Type<>(Identifier.fromNamespaceAndPath(MultiMine.MOD_ID, "banlist"));
+    public static final Type<BanListPacket> TYPE = new Type<>(Identifier.fromNamespaceAndPath(MultiMine.MOD_ID, "banlists"));
 
     public static final StreamCodec<ByteBuf, BanListPacket> STREAM_CODEC = StreamCodec.composite(
             ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list()),
@@ -28,6 +28,9 @@ public record BanListPacket(List<String> items, List<String> blocks) implements 
             BanListPacket::blocks,
             BanListPacket::new);
 
+    /**
+     * converts the client config file to a BanListPacket to use until server sends one
+     */
     public static BanListPacket of(MultiMineConfig config) {
         return new BanListPacket(bannedNames(config.getBannedItems()), bannedNames(config.getBannedBlocks()));
     }
@@ -36,7 +39,10 @@ public record BanListPacket(List<String> items, List<String> blocks) implements 
         return entries.entrySet().stream().filter(entry -> Boolean.TRUE.equals(entry.getValue())).map(Map.Entry::getKey).toList();
     }
 
-    public boolean isBanned(ItemStack item, BlockState block) {
+    /**
+     * checks if the thing in hand or the mined block are on the ban lists either directly or by way of tags
+     */
+    public boolean isBannedItemOrBlock(ItemStack item, BlockState block) {
         return items.contains(BuiltInRegistries.ITEM.getKey(item.getItem()).toString())
                 || blocks.contains(BuiltInRegistries.BLOCK.getKey(block.getBlock()).toString())
                 || item.tags().anyMatch(tag -> items.contains(tag.location().toString()))
