@@ -1,5 +1,6 @@
 package atomicstryker.multimine.common;
 
+import atomicstryker.multimine.common.network.BanListPacket;
 import atomicstryker.multimine.common.network.PartialBlockPacket;
 import atomicstryker.multimine.common.network.PartialBlockRemovalPacket;
 import com.google.common.collect.Lists;
@@ -88,6 +89,11 @@ public class MultiMineServer implements ISidedProxy {
 
     @Override
     public void handlePartialBlockRemovalPacket(PartialBlockRemovalPacket payload, IPayloadContext context) {
+        // never called
+    }
+
+    @Override
+    public void handleBanListPacket(BanListPacket payload, IPayloadContext context) {
         // never called
     }
 
@@ -371,6 +377,7 @@ public class MultiMineServer implements ISidedProxy {
     @SubscribeEvent
     public void onPlayerLogin(PlayerEvent.PlayerLoggedInEvent event) {
         final Player player = event.getEntity();
+        sendToPlayer((ServerPlayer) player, BanListPacket.of(MultiMine.instance().getConfig()));
         ResourceKey<Level> dimensionKey = player.level().dimension();
         final List<PartiallyMinedBlock> partiallyMinedBlocks = getPartiallyMinedBlocksForDimension(dimensionKey);
         if (partiallyMinedBlocks != null) {
