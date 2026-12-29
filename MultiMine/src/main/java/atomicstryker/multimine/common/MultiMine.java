@@ -1,6 +1,7 @@
 package atomicstryker.multimine.common;
 
 import atomicstryker.multimine.client.MultiMineClient;
+import atomicstryker.multimine.common.network.BanListPacket;
 import atomicstryker.multimine.common.network.PartialBlockPacket;
 import atomicstryker.multimine.common.network.PartialBlockRemovalPacket;
 import net.minecraft.server.MinecraftServer;
@@ -61,6 +62,9 @@ public class MultiMine {
 
         registrar.playToClient(PartialBlockRemovalPacket.TYPE, PartialBlockRemovalPacket.STREAM_CODEC,
                 (payload, context) -> proxy.handlePartialBlockRemovalPacket(payload, context));
+
+        registrar.playToClient(BanListPacket.TYPE, BanListPacket.STREAM_CODEC,
+                (payload, context) -> proxy.handleBanListPacket(payload, context));
     }
 
     /**
