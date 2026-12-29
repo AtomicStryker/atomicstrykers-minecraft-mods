@@ -25,7 +25,7 @@ public class MiningBudget {
     /**
      * a budget is specifically for a player in a fixed dimension and one particular block
      */
-    MiningBudget(ServerPlayer player, BlockPos pos) {
+    public MiningBudget(ServerPlayer player, BlockPos pos) {
         this.dimension = player.level().dimension();
         this.pos = pos;
     }
@@ -69,11 +69,11 @@ public class MiningBudget {
      * True once the client reported the block as done. If the server is not there yet it keeps counting
      * and breaks the block later, like the delayed destroy in ServerPlayerGameMode.
      */
-    boolean isClientFinished() {
+    public boolean isClientFinished() {
         return clientFinished;
     }
 
-    void setClientFinished() {
+    public void setClientFinished() {
         clientFinished = true;
     }
 }
