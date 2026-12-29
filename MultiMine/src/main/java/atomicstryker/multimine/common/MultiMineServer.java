@@ -15,8 +15,10 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.level.block.BreakBlockEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
@@ -42,6 +44,11 @@ public class MultiMineServer {
     private final HashMap<ResourceKey<Level>, HashMap<BlockPos, Integer>> blocksRecentlyDestroyedByWorld;
 
     /**
+     * the block each player is mining right now, and blocks their client finished before the server did
+     */
+    private final Map<UUID, List<MiningBudget>> miningBudgetsByPlayer;
+
+    /**
      * Server instance of Multi Mine Mod. Keeps track of Players having the Mod
      * installed, the Blocks they damage, and the Block regeneration Queue,
      * which is watched by the integrated Tick Handler.
@@ -52,13 +59,14 @@ public class MultiMineServer {
         partiallyMinedBlocksListByDimension = Maps.newHashMap();
         blockRegenQueuesByDimension = Maps.newHashMap();
         blocksRecentlyDestroyedByWorld = Maps.newHashMap();
+        miningBudgetsByPlayer = Maps.newHashMap();
         serverSideDestroyBlockPosFields = Lists.newArrayList();
     }
 
     public static void handlePartialBlockPacket(PartialBlockPacket packet, IPayloadContext context) {
         context.enqueueWork(() -> {
-            ServerPlayer p = ServerLifecycleHooks.getCurrentServer().getPlayerList().getPlayerByName(packet.user());
-            if (p != null) {
+            // never trust the name in the packet, only the connection it came from
+            if (context.player() instanceof ServerPlayer p) {
                 instance().onClientSentPartialBlockPacket(p, packet.x(), packet.y(), packet.z(), packet.value());
             }
         });
@@ -85,11 +93,29 @@ public class MultiMineServer {
         MultiMine.instance().debugPrint("multi mine client {} sent progress packet: {}", player.getName().getContents(), value);
 
         final BlockPos pos = new BlockPos(x, y, z);
+        if (!canMine(player, pos)) {
+            MultiMine.instance().debugPrint("Server ignoring progress for [{}|{}|{}], player cannot mine it", x, y, z);
+            return;
+        }
+
+        final MiningBudget budget = getMiningBudget(player, pos);
         final BlockState iblockstate = player.level().getBlockState(pos);
         if (isUsingBannedItem(player) || isBlockBanned(iblockstate) || isItemTagBanned(player.getMainHandItem()) || isBlockTagBanned(iblockstate)) {
             // notify client that this combo does not have multi mine support and progress should not be cached
             sendPartiallyMinedBlockToPlayer(player, new PartiallyMinedBlock(x, y, z, dimension, -1F));
+            if (budget != null && budget.isClientFinished()) {
+                removeMiningBudget(player, budget);
+            }
             return;
+        }
+        if (budget == null) {
+            // the player did not start to mine this block or another mod cancelled it, the client should not cache progress either
+            MultiMine.instance().debugPrint("Server rejecting progress for [{}|{}|{}], player is not mining it", x, y, z);
+            sendPartiallyMinedBlockToPlayer(player, new PartiallyMinedBlock(x, y, z, dimension, -1F));
+            return;
+        }
+        if (value >= 1.0F) {
+            budget.setClientFinished();
         }
 
         List<PartiallyMinedBlock> partiallyMinedBlocks = getPartiallyMinedBlocksForDimension(dimension);
@@ -102,7 +128,7 @@ public class MultiMineServer {
         newblock.setLastTimeMined(System.currentTimeMillis() + MultiMine.instance().getInitialBlockRegenDelay());
         for (PartiallyMinedBlock iterBlock : partiallyMinedBlocks) {
             if (iterBlock.equals(newblock)) {
-                iterBlock.setProgress(Math.max(iterBlock.getProgress(), value));
+                iterBlock.setProgress(budget.advance(iterBlock.getProgress(), value));
                 iterBlock.setLastTimeMined(System.currentTimeMillis() + MultiMine.instance().getInitialBlockRegenDelay());
                 MultiMine.instance().debugPrint("Server updating partial block at: [{}|{}|{}], progress now: {}", x, y, z, iterBlock.getProgress());
 
@@ -124,6 +150,7 @@ public class MultiMineServer {
 
                     partiallyMinedBlocks.remove(iterBlock);
                     getBlockRegenQueueForDimension(dimension).remove(iterBlock);
+                    removeMiningBudget(player, budget);
                 } else {
                     getBlockRegenQueueForDimension(dimension).offer(iterBlock);
                 }
@@ -144,6 +171,83 @@ public class MultiMineServer {
         partiallyMinedBlocks.add(newblock);
         getBlockRegenQueueForDimension(dimension).offer(newblock);
         sendPartiallyMinedBlockUpdateToAllPlayers(newblock, false, (ServerLevel) player.level());
+    }
+
+    /**
+     * The server gets told when a player starts and stops mining a block. Mods protecting blocks cancel this event,
+     * then the player gets no budget and cannot make progress.
+     */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void onLeftClickBlock(PlayerInteractEvent.LeftClickBlock event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) {
+            return;
+        }
+
+        List<MiningBudget> budgets = miningBudgetsByPlayer.computeIfAbsent(player.getUUID(), k -> Lists.newArrayList());
+        switch (event.getAction()) {
+            case START -> {
+                // a player mines one block at a time, only a block the client already finished may still be pending
+                budgets.removeIf(budget -> !budget.isClientFinished() && !budget.isFor(player, event.getPos()));
+                // turning to another side of the block also arrives as START, keep the budget then
+                if (getMiningBudget(player, event.getPos()) == null && canMine(player, event.getPos())) {
+                    while (budgets.size() > 1) {
+                        budgets.remove(0);
+                    }
+                    budgets.add(new MiningBudget(player, event.getPos()));
+                }
+            }
+            case STOP, ABORT -> budgets.removeIf(budget -> !budget.isClientFinished());
+            default -> {
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {
+        miningBudgetsByPlayer.remove(event.getEntity().getUUID());
+    }
+
+    /**
+     * same checks as in ServerPlayerGameMode.handleBlockBreakAction. The reach comes first, so nobody can
+     * make the server look at blocks far away.
+     */
+    private boolean canMine(ServerPlayer player, BlockPos pos) {
+        return player.isWithinBlockInteractionRange(pos, 1.0) && player.level().mayInteract(player, pos);
+    }
+
+    private MiningBudget getMiningBudget(ServerPlayer player, BlockPos pos) {
+        for (MiningBudget budget : miningBudgetsByPlayer.getOrDefault(player.getUUID(), List.of())) {
+            if (budget.isFor(player, pos)) {
+                return budget;
+            }
+        }
+        return null;
+    }
+
+    private void removeMiningBudget(ServerPlayer player, MiningBudget budget) {
+        List<MiningBudget> budgets = miningBudgetsByPlayer.get(player.getUUID());
+        if (budgets != null) {
+            budgets.remove(budget);
+        }
+    }
+
+    /**
+     * Lets the players in this level mine for one tick, and finishes blocks their clients already finished.
+     */
+    private void tickMiningBudgets(ServerLevel level) {
+        for (ServerPlayer player : List.copyOf(level.players())) {
+            for (MiningBudget budget : List.copyOf(miningBudgetsByPlayer.getOrDefault(player.getUUID(), List.of()))) {
+                BlockPos pos = budget.getPos();
+                if (!budget.getDimension().equals(level.dimension()) || !canMine(player, pos) || level.isEmptyBlock(pos)) {
+                    removeMiningBudget(player, budget);
+                    continue;
+                }
+                budget.tick(player);
+                if (budget.isClientFinished()) {
+                    onClientSentPartialBlockPacket(player, pos.getX(), pos.getY(), pos.getZ(), 1.0F);
+                }
+            }
+        }
     }
 
     /**
@@ -318,6 +422,8 @@ public class MultiMineServer {
                         entry.getKey().getX(), entry.getKey().getY(), entry.getKey().getZ());
             }
         }
+
+        tickMiningBudgets((ServerLevel) tick.getLevel());
 
         BlockRegenQueue queueForDimension = getBlockRegenQueueForDimension(tick.getLevel().dimension());
         if (queueForDimension.isEmpty()) {
