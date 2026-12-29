@@ -6,6 +6,7 @@ import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -362,7 +363,9 @@ public class MultiMineServer implements ISidedProxy {
      */
     private void sendPartiallyMinedBlockDeleteCommandToAllPlayers(PartiallyMinedBlock block) {
         PartialBlockRemovalPacket packet = new PartialBlockRemovalPacket(block.getPos().getX(), block.getPos().getY(), block.getPos().getZ());
-        PacketDistributor.sendToAllPlayers(packet);
+        for (ServerPlayer player : serverInstance.getPlayerList().getPlayers()) {
+            sendToPlayer(player, packet);
+        }
     }
 
     @SubscribeEvent
@@ -395,7 +398,9 @@ public class MultiMineServer implements ISidedProxy {
      */
     private void sendPartiallyMinedBlockUpdateToAllPlayers(PartiallyMinedBlock block, boolean regenerating, ServerLevel world) {
         PartialBlockPacket packet = new PartialBlockPacket("server", block.getPos().getX(), block.getPos().getY(), block.getPos().getZ(), block.getProgress(), regenerating);
-        PacketDistributor.sendToPlayersInDimension(world, packet);
+        for (ServerPlayer player : world.players()) {
+            sendToPlayer(player, packet);
+        }
     }
 
     /**
@@ -406,7 +411,17 @@ public class MultiMineServer implements ISidedProxy {
      */
     private void sendPartiallyMinedBlockToPlayer(ServerPlayer p, PartiallyMinedBlock block) {
         PartialBlockPacket packet = new PartialBlockPacket("server", block.getPos().getX(), block.getPos().getY(), block.getPos().getZ(), block.getProgress(), false);
-        PacketDistributor.sendToPlayer(p, packet);
+        sendToPlayer(p, packet);
+    }
+
+    /**
+     * Clients may connect without this mod or with an older version of it, sending them a packet they do not
+     * know throws an exception.
+     */
+    private void sendToPlayer(ServerPlayer player, CustomPacketPayload packet) {
+        if (player.connection.hasChannel(packet)) {
+            PacketDistributor.sendToPlayer(player, packet);
+        }
     }
 
     @SubscribeEvent
