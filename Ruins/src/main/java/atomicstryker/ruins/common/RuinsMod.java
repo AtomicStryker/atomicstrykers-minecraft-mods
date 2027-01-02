@@ -1,8 +1,8 @@
 package atomicstryker.ruins.common;
 
 
+import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -15,6 +15,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.CommandBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.ServerLevelData;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.RegisterCommandsEvent;
@@ -33,6 +34,7 @@ import org.apache.logging.log4j.Logger;
 
 import java.io.File;
 import java.lang.reflect.Field;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -71,14 +73,28 @@ public class RuinsMod {
 
         if (iWorld instanceof ServerLevel) {
             ServerLevel world = (ServerLevel) iWorld;
+            ServerLevelData serverLevelData = (ServerLevelData) world.getLevelData();
             try {
                 Field declaredField = world.getChunkSource().getDataStorage().getClass().getDeclaredField("dataFolder");
                 declaredField.setAccessible(true);
-                return (File) declaredField.get(world.getChunkSource().getDataStorage());
+                File dataFolderInSave = (File) declaredField.get(world.getChunkSource().getDataStorage());
+                // https://github.com/AtomicStryker/atomicstrykers-minecraft-mods/issues/565
+                // this can somehow fail on linux mint (how does mc work, then?!) try a fallback
+                // note the fallback is not collision safe, world names better be unique
+                if (dataFolderInSave == null) {
+                    LOGGER.info("DimensionDataStorage.dataFolder is null somehow, trying levelname {} " +
+                            "fallback, careful: this wont work for multiple worlds with the same name, " +
+                            "it will only use the oldest folder then", serverLevelData.getLevelName());
+                    Path levelPath = Minecraft.getInstance().getLevelSource().getLevelPath(serverLevelData.getLevelName());
+                    File levelDir = new File(levelPath.toFile(), "/data");
+                    return levelDir;
+                }
+                return dataFolderInSave;
             } catch (Exception e) {
                 e.printStackTrace();
             }
         }
+
         return null;
     }
 

@@ -627,3 +627,6 @@ a: setAccessible now true
 
 1.21.1.1
 + updated to Minecraft 1.21.1 (min Forge 52.0.16)
+
+1.21.1.2
++ workaround for https://github.com/AtomicStryker/atomicstrykers-minecraft-mods/issues/565
